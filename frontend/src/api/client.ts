@@ -1,0 +1,108 @@
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
+
+export interface TeamRating {
+  club: string;
+  attack: number;
+  defense: number;
+  net_rating: number;
+}
+
+export interface TeamsResponse {
+  n_matches_trained: number;
+  home_advantage: number;
+  teams: TeamRating[];
+}
+
+export interface H2HMatch {
+  Season: string;
+  Date: string;
+  HomeTeam: string;
+  AwayTeam: string;
+  FTHG: number;
+  FTAG: number;
+  FTR: string;
+}
+
+export interface MatchPrediction {
+  home_team: string;
+  away_team: string;
+  home_xg: number;
+  away_xg: number;
+  probabilities: {
+    home_win: number;
+    draw: number;
+    away_win: number;
+  };
+  fair_odds: {
+    home: number;
+    draw: number;
+    away: number;
+  };
+  most_likely_score: string;
+  most_likely_prob: number;
+  scoreline_matrix: number[][];
+  h2h_history: H2HMatch[];
+}
+
+export interface EPLClub {
+  club_id: number;
+  club_name: string;
+  squad_players: number;
+  total_value_m_eur: number;
+  avg_player_value_m_eur: number;
+}
+
+export interface PlayerRecord {
+  player_id: number;
+  player_name: string;
+  position: string;
+  sub_position: string;
+  nationality: string;
+  age: number | string;
+  market_value_m_eur: number | string;
+  peak_value_m_eur: number | string;
+}
+
+export interface SquadResponse {
+  club_name: string;
+  summary: {
+    squad_players: number;
+    total_value_m_eur: number;
+    avg_player_value_m_eur: number;
+    avg_age: number;
+  };
+  players: PlayerRecord[];
+}
+
+export interface TransferRecord {
+  transfer_date: string;
+  player_name: string;
+  from_club_name: string;
+  to_club_name: string;
+  fee_m_eur: number | string;
+  market_value_m_eur: number | string;
+}
+
+async function fetchJson<T>(path: string): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || "API request failed");
+  }
+  return res.json();
+}
+
+export const api = {
+  getEplTeams: () => fetchJson<TeamsResponse>("/api/v1/matches/teams"),
+  predictMatch: (home: string, away: string) =>
+    fetchJson<MatchPrediction>(
+      `/api/v1/matches/predict?home_team=${encodeURIComponent(home)}&away_team=${encodeURIComponent(away)}`
+    ),
+  getTmClubs: () => fetchJson<{ clubs: EPLClub[] }>("/api/v1/players/clubs"),
+  getClubSquad: (clubName: string) =>
+    fetchJson<SquadResponse>(`/api/v1/players/squad?club_name=${encodeURIComponent(clubName)}`),
+  getClubTransfers: (clubName: string) =>
+    fetchJson<{ club_name: string; transfers: TransferRecord[] }>(
+      `/api/v1/players/transfers?club_name=${encodeURIComponent(clubName)}`
+    ),
+};
