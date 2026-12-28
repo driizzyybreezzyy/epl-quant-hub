@@ -1,0 +1,40 @@
+name: Weekly EPL ETL Pipeline
+
+on:
+  schedule:
+    # Every Sunday at 18:00 UTC (23:30 IST / 6:00 PM UK — post-matchday)
+    - cron: "0 18 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  run-weekly-etl:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ETL dependencies
+        run: pip install duckdb pandas numpy requests pyarrow
+
+      - name: Run Weekly EPL ETL Pipeline
+        run: python -m pipelines.etl.run_weekly_etl
+
+      - name: Commit curated Parquet snapshots & manifest
+        run: |
+          git config user.name "epl-quant-hub-bot"
+          git config user.email "bot@epl-quant-hub.local"
+          git add data/curated/
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(etl): weekly curated EPL data refresh"
+            git push
+          else
+            echo "No data changes to commit."
+          fi
