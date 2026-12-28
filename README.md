@@ -12,6 +12,14 @@ It separates two independent analytical services into a clean **FastAPI + DuckDB
 
 ## Quickstart
 
+### One-Command Launch
+```bash
+./start.sh
+```
+This starts both the **FastAPI backend** (`http://localhost:8000`) and the **React frontend** (`http://localhost:5173`). Press `Ctrl+C` to stop both cleanly.
+
+### Manual Setup (Optional)
+
 ### 1. Backend (FastAPI + DuckDB)
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
