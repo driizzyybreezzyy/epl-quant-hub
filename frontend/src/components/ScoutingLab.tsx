@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Calendar, Flame, Radar, Search, Sparkles, Trophy, Users } from "lucide-react";
+import { Calendar, Crosshair, Flame, GitCompareArrows, Radar, Search, Sparkles, Trophy, Users } from "lucide-react";
+import { PlayerCompare } from "./PlayerCompare";
+import { ScatterScout } from "./ScatterScout";
+import { TiltCard } from "./TiltCard";
 import {
   api,
   FplPicksResponse,
@@ -89,7 +92,7 @@ function formatDeadline(iso: string) {
 export function ScoutingLab() {
   // Audience-first mode switcher: Fantasy Pick Hub vs Scout & Data Science Lab
   const [audience, setAudience] = useState<"fantasy" | "scout">("fantasy");
-  const [fantasyTab, setFantasyTab] = useState<"picks" | "deepdive" | "watchlist">("picks");
+  const [fantasyTab, setFantasyTab] = useState<"picks" | "deepdive" | "watchlist" | "compare" | "scatter">("picks");
   const [watchlistTab, setWatchlistTab] = useState<"differentials" | "budget" | "buylow" | "transfers">("differentials");
 
   // Fantasy Pick Hub state
@@ -283,6 +286,18 @@ export function ScoutingLab() {
                 >
                   <Flame size={14} className="inline-icon" /> Differentials & Buy-Low
                 </button>
+                <button
+                  className={fantasyTab === "compare" ? "subtab active" : "subtab"}
+                  onClick={() => setFantasyTab("compare")}
+                >
+                  <GitCompareArrows size={14} className="inline-icon" /> Compare Radar
+                </button>
+                <button
+                  className={fantasyTab === "scatter" ? "subtab active" : "subtab"}
+                  onClick={() => setFantasyTab("scatter")}
+                >
+                  <Crosshair size={14} className="inline-icon" /> ScatterScout
+                </button>
               </div>
             </div>
           )}
@@ -309,7 +324,7 @@ export function ScoutingLab() {
 
                 <div className="captain-grid">
                   {fplPicks.captaincy_picks.map((c, idx) => (
-                    <div
+                    <TiltCard
                       key={c.player_id}
                       className={`captain-card ${idx === 0 ? "top" : ""}`}
                       onClick={() => openFantasyPlayer(c.player_id)}
@@ -341,7 +356,7 @@ export function ScoutingLab() {
                         </div>
                       </div>
                       <FixturePills fixtures={c.next_fixtures} limit={3} />
-                    </div>
+                    </TiltCard>
                   ))}
                 </div>
               </div>
@@ -632,6 +647,14 @@ export function ScoutingLab() {
                 </table>
               </div>
             </div>
+          )}
+
+          {/* SUB-TAB 4: HEAD-TO-HEAD COMPARE RADAR */}
+          {fantasyTab === "compare" && <PlayerCompare players={livePlayers} />}
+
+          {/* SUB-TAB 5: SCATTERSCOUT OUTLIER PLOT */}
+          {fantasyTab === "scatter" && (
+            <ScatterScout players={livePlayers} onSelectPlayer={openFantasyPlayer} />
           )}
         </>
       )}
