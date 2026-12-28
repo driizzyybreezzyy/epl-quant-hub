@@ -1,0 +1,57 @@
+{
+  "last_run_utc": "2026-12-28T17:30:03.244026+00:00",
+  "schedule": "Weekly \u2014 Sundays 18:00 UTC (23:30 IST)",
+  "sources": {
+    "football_data_e0_seasons": [
+      "2122",
+      "2223",
+      "2324",
+      "2425",
+      "2526",
+      "2627"
+    ],
+    "football_data_e1_seasons": [
+      "2526",
+      "2627"
+    ],
+    "fpl_api": "OK",
+    "openfootball_ref": "OK"
+  },
+  "quality_checks": {
+    "epl_matches": {
+      "rows": 2060,
+      "avg_null_pct": 4.49,
+      "status": "PASS"
+    },
+    "efl_championship_matches": {
+      "rows": 816,
+      "avg_null_pct": 19.08,
+      "status": "PASS"
+    },
+    "openfootball_epl_ref": {
+      "rows": 380,
+      "avg_null_pct": 0.0,
+      "status": "PASS"
+    },
+    "fpl_teams": {
+      "rows": 20,
+      "avg_null_pct": 25.0,
+      "status": "PASS"
+    },
+    "fpl_events": {
+      "rows": 38,
+      "avg_null_pct": 0.0,
+      "status": "PASS"
+    },
+    "fpl_upcoming_fixtures": {
+      "rows": 210,
+      "avg_null_pct": 0.0,
+      "status": "PASS"
+    },
+    "fpl_players": {
+      "rows": 691,
+      "avg_null_pct": 0.0,
+      "status": "PASS"
+    }
+  }
+}
