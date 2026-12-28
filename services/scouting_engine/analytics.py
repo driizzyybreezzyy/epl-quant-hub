@@ -200,23 +200,128 @@ def get_player_recent_matches(db_path: str, player_id: int, limit: int = 15) -> 
     return df.to_dict(orient="records")
 
 
+def get_next_gameweek_info(db_path: str) -> dict:
+    """Return metadata for the next upcoming FPL Gameweek."""
+    con = duckdb.connect(db_path, read_only=True)
+    try:
+        df = con.execute("""
+            SELECT id, name, deadline_time
+            FROM fpl_events
+            WHERE is_next = TRUE
+            LIMIT 1
+        """).df()
+    except Exception:
+        df = pd.DataFrame()
+    finally:
+        con.close()
+    if df.empty:
+        return {"id": None, "name": "Next Gameweek", "deadline_time": ""}
+    row = df.iloc[0]
+    return {
+        "id": int(row["id"]),
+        "name": str(row["name"]),
+        "deadline_time": str(row["deadline_time"]),
+    }
+
+
+def get_team_upcoming_fixtures(db_path: str, limit: int = 5) -> dict[int, list[dict]]:
+    """Map team_id -> list of next upcoming fixtures with opponent short name and FDR (1-5)."""
+    con = duckdb.connect(db_path, read_only=True)
+    try:
+        df = con.execute("""
+            SELECT *
+            FROM fpl_upcoming_fixtures
+            ORDER BY event ASC, kickoff_time ASC
+        """).df()
+    except Exception:
+        df = pd.DataFrame()
+    finally:
+        con.close()
+
+    fixtures_by_team: dict[int, list[dict]] = {}
+    if df.empty:
+        return fixtures_by_team
+
+    for _, r in df.iterrows():
+        th, ta = int(r["team_h"]), int(r["team_a"])
+        gw = int(r["event"])
+        fixtures_by_team.setdefault(th, [])
+        if len(fixtures_by_team[th]) < limit:
+            fixtures_by_team[th].append({
+                "gw": gw,
+                "opponent": str(r["team_a_short"]),
+                "is_home": True,
+                "fdr": int(r["team_h_difficulty"]),
+                "label": f"{r['team_a_short']} (H)",
+            })
+        fixtures_by_team.setdefault(ta, [])
+        if len(fixtures_by_team[ta]) < limit:
+            fixtures_by_team[ta].append({
+                "gw": gw,
+                "opponent": str(r["team_h_short"]),
+                "is_home": False,
+                "fdr": int(r["team_a_difficulty"]),
+                "label": f"{r['team_h_short']} (A)",
+            })
+    return fixtures_by_team
+
+
+def _build_scout_tags(row: pd.Series) -> list[str]:
+    tags: list[str] = []
+    if row["chance_of_playing_next_round"] < 75 or row["status"] in ("i", "s", "u"):
+        tags.append("⚠️ Fitness Risk")
+    if row["form"] >= 6.0:
+        tags.append("🔥 Hot Form")
+    if row["selected_by_percent"] < 10.0 and row["pick_score"] >= 60:
+        tags.append("🎯 Differential")
+    if row["xg_delta"] <= -1.2 and row["expected_goals"] >= 2.5:
+        tags.append("💎 Buy-Low (Due Goals)")
+    if row["pts_per_m"] >= 10.0 and row["price_m_gbp"] <= 7.0:
+        tags.append("💰 Value Pick")
+    if row["next_3_fdr"] <= 2.67:
+        tags.append("📅 Easy Run")
+    return tags
+
+
+def _build_fan_takeaway(row: pd.Series) -> str:
+    parts: list[str] = []
+    if row["ep_next"] >= 5.0:
+        parts.append(f"Projects {row['ep_next']:.1f} pts next GW")
+    if row["xg_delta"] <= -1.0:
+        parts.append(f"unlucky so far ({row['total_goals']}G from {row['expected_goals']:.1f} xG — due a bounce)")
+    elif row["xg_delta"] >= 1.5:
+        parts.append(f"running hot ({row['total_goals']}G from {row['expected_goals']:.1f} xG)")
+    else:
+        parts.append(f"delivering {row['xgi_per_90']:.2f} xGI/90")
+    if row["next_3_fdr"] <= 2.67:
+        parts.append(f"inviting fixtures (avg FDR {row['next_3_fdr']:.1f})")
+    elif row["next_3_fdr"] >= 3.67:
+        parts.append(f"tough run ahead (avg FDR {row['next_3_fdr']:.1f})")
+    parts.append(f"{row['selected_by_percent']:.1f}% owned")
+    text = " · ".join(parts)
+    return (text[0].upper() + text[1:] + ".") if text else ""
+
+
 def load_live_fpl_scouting(db_path: str, min_minutes: int = 180) -> pd.DataFrame:
     """
     Load live 2026/27 EPL players from fpl_players with xG/90, xA/90, ICT/90,
-    and positional 0-100 percentiles.
+    FPL Pick Score, upcoming FDR fixtures, ownership, and plain-English tags.
     """
     con = duckdb.connect(db_path, read_only=True)
     df = con.execute("""
         SELECT
             id AS player_id,
+            team AS team_id,
             player_name,
             web_name,
             club_name,
+            club_short,
             position,
             price_m_gbp,
             minutes AS total_minutes,
             goals_scored AS total_goals,
             assists AS total_assists,
+            clean_sheets,
             expected_goals,
             expected_assists,
             expected_goal_involvements,
@@ -226,6 +331,14 @@ def load_live_fpl_scouting(db_path: str, min_minutes: int = 180) -> pd.DataFrame
             threat,
             form,
             total_points,
+            points_per_game,
+            ep_next,
+            selected_by_percent,
+            transfers_in_event,
+            transfers_out_event,
+            chance_of_playing_next_round,
+            bonus,
+            bps,
             yellow_cards,
             red_cards,
             image_url,
@@ -239,6 +352,8 @@ def load_live_fpl_scouting(db_path: str, min_minutes: int = 180) -> pd.DataFrame
     if df.empty:
         return df
 
+    fx_map = get_team_upcoming_fixtures(db_path, limit=5)
+
     m90 = df["total_minutes"] / 90.0
     df["goals_per_90"] = (df["total_goals"] / m90).round(2)
     df["assists_per_90"] = (df["total_assists"] / m90).round(2)
@@ -248,6 +363,15 @@ def load_live_fpl_scouting(db_path: str, min_minutes: int = 180) -> pd.DataFrame
     df["threat_per_90"] = (df["threat"] / m90).round(1)
     df["creativity_per_90"] = (df["creativity"] / m90).round(1)
     df["ict_per_90"] = (df["ict_index"] / m90).round(1)
+
+    df["pts_per_m"] = (df["total_points"] / df["price_m_gbp"].replace(0, np.nan)).fillna(0.0).round(2)
+    df["net_transfers_gw"] = (df["transfers_in_event"] - df["transfers_out_event"]).astype(int)
+    df["xg_delta"] = (df["total_goals"] - df["expected_goals"]).round(2)
+
+    df["next_fixtures"] = df["team_id"].apply(lambda tid: fx_map.get(int(tid), []))
+    df["next_3_fdr"] = df["next_fixtures"].apply(
+        lambda lst: round(float(np.mean([f["fdr"] for f in lst[:3]])), 2) if lst else 3.0
+    )
 
     for col, out in [
         ("xg_per_90", "pct_xg"),
@@ -259,15 +383,35 @@ def load_live_fpl_scouting(db_path: str, min_minutes: int = 180) -> pd.DataFrame
     ]:
         df[out] = (df.groupby("position")[col].rank(pct=True) * 100).round(1)
 
-    return df.sort_values("total_points", ascending=False).reset_index(drop=True)
+    # Composite FPL Pick Score (0-100):
+    # Form (28%) + ep_next (27%) + xGI/90 percentile (20%) + Fixture Ease (15%) + Minutes Reliability (10%)
+    form_norm = (df["form"] / max(float(df["form"].max()), 1.0)) * 100.0
+    ep_norm = (df["ep_next"] / max(float(df["ep_next"].max()), 1.0)) * 100.0
+    fdr_ease = np.clip((5.0 - df["next_3_fdr"]) / 4.0 * 100.0, 0, 100)
+    min_rel = (df["total_minutes"] / max(float(df["total_minutes"].max()), 1.0)) * 100.0
+    raw_score = (
+        0.28 * form_norm
+        + 0.27 * ep_norm
+        + 0.20 * df["pct_xgi"]
+        + 0.15 * fdr_ease
+        + 0.10 * min_rel
+    )
+    avail_mult = np.where(df["chance_of_playing_next_round"] < 50, 0.35, np.where(df["chance_of_playing_next_round"] < 75, 0.75, 1.0))
+    df["pick_score"] = np.round(np.clip(raw_score * avail_mult, 0, 99.9), 1)
+
+    df["scout_tags"] = df.apply(_build_scout_tags, axis=1)
+    df["fan_takeaway"] = df.apply(_build_fan_takeaway, axis=1)
+
+    return df.sort_values("pick_score", ascending=False).reset_index(drop=True)
 
 
-def find_live_similar_players(df: pd.DataFrame, player_id: int, top_k: int = 5) -> list[dict]:
-    """Find top_k live 2026/27 EPL statistical twins using xG/xA/Threat/Creativity Cosine Similarity."""
+def find_live_similar_players(df: pd.DataFrame, player_id: int, top_k: int = 6) -> list[dict]:
+    """Find top_k live 2026/27 EPL statistical twins & budget swaps using xG/xA/Threat/Creativity Cosine Similarity."""
     target_rows = df[df["player_id"] == player_id]
     if target_rows.empty:
         return []
     target = target_rows.iloc[0]
+    target_price = float(target["price_m_gbp"])
     peers = df[(df["position"] == target["position"]) & (df["player_id"] != player_id)].copy()
     if peers.empty:
         return []
@@ -283,6 +427,8 @@ def find_live_similar_players(df: pd.DataFrame, player_id: int, top_k: int = 5) 
     denom = (np.linalg.norm(V_p, axis=1) * (np.linalg.norm(v_t) + 1e-9)) + 1e-9
     sims = (V_p @ v_t) / denom
     peers["similarity_pct"] = np.round(np.clip((sims + 1.0) / 2.0 * 100, 0, 99.9), 1)
+    peers["price_diff_gbp"] = np.round(peers["price_m_gbp"] - target_price, 1)
+    peers["is_budget_pick"] = peers["price_m_gbp"] < target_price
 
     top = peers.sort_values("similarity_pct", ascending=False).head(top_k)
     return top[
@@ -291,10 +437,15 @@ def find_live_similar_players(df: pd.DataFrame, player_id: int, top_k: int = 5) 
             "player_name",
             "club_name",
             "price_m_gbp",
+            "price_diff_gbp",
+            "is_budget_pick",
+            "selected_by_percent",
+            "pick_score",
             "xg_per_90",
             "xa_per_90",
             "goals_per_90",
             "assists_per_90",
             "similarity_pct",
+            "next_fixtures",
         ]
     ].to_dict(orient="records")

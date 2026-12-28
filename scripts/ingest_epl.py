@@ -16,6 +16,7 @@ TM_REMOTE_URL = "https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/transf
 EPL_SEASONS = ["2122", "2223", "2324", "2425", "2526", "2627"]
 EFL_SEASONS = ["2526", "2627"]
 FPL_BOOTSTRAP_URL = "https://fantasy.premierleague.com/api/bootstrap-static/"
+FPL_FIXTURES_URL = "https://fantasy.premierleague.com/api/fixtures/?future=1"
 
 
 def ingest_epl_matches(con: duckdb.DuckDBPyConnection) -> int:
@@ -106,8 +107,8 @@ def ingest_transfermarkt_epl(con: duckdb.DuckDBPyConnection) -> dict:
     return counts
 
 
-def ingest_fpl_live(con: duckdb.DuckDBPyConnection) -> tuple[int, int]:
-    """Fetch live 2026/27 EPL squads, xG/xA, ICT, and photos from the official FPL API."""
+def ingest_fpl_live(con: duckdb.DuckDBPyConnection) -> tuple[int, int, int]:
+    """Fetch live 2026/27 EPL squads, xG/xA, ICT, ownership, ep_next, and upcoming FDR fixtures."""
     r = requests.get(FPL_BOOTSTRAP_URL, timeout=30)
     r.raise_for_status()
     data = r.json()
@@ -117,6 +118,38 @@ def ingest_fpl_live(con: duckdb.DuckDBPyConnection) -> tuple[int, int]:
     )
     pos_map = {et["id"]: et["singular_name"] for et in data["element_types"]}
     team_map = dict(zip(teams_df["team_id"], teams_df["club_name"]))
+    short_map = dict(zip(teams_df["team_id"], teams_df["short_name"]))
+
+    # Save upcoming gameweek metadata
+    events_df = pd.DataFrame(data["events"])
+    ev_cols = [c for c in ["id", "name", "deadline_time", "is_current", "is_next", "finished"] if c in events_df.columns]
+    ev_clean = events_df[ev_cols].copy()
+    con.execute("CREATE OR REPLACE TABLE fpl_events AS SELECT * FROM ev_clean")
+
+    # Save upcoming fixtures with FDR (1-5)
+    fx_res = requests.get(FPL_FIXTURES_URL, timeout=30)
+    fx_res.raise_for_status()
+    fx_raw = fx_res.json()
+    fx_rows = []
+    for f in fx_raw:
+        if f.get("event") is None:
+            continue
+        fx_rows.append({
+            "fixture_id": f["id"],
+            "event": int(f["event"]),
+            "kickoff_time": f.get("kickoff_time", ""),
+            "team_h": int(f["team_h"]),
+            "team_a": int(f["team_a"]),
+            "team_h_name": team_map.get(f["team_h"], ""),
+            "team_a_name": team_map.get(f["team_a"], ""),
+            "team_h_short": short_map.get(f["team_h"], ""),
+            "team_a_short": short_map.get(f["team_a"], ""),
+            "team_h_difficulty": int(f.get("team_h_difficulty", 3)),
+            "team_a_difficulty": int(f.get("team_a_difficulty", 3)),
+        })
+    fx_df = pd.DataFrame(fx_rows)
+    if not fx_df.empty:
+        con.execute("CREATE OR REPLACE TABLE fpl_upcoming_fixtures AS SELECT * FROM fx_df")
 
     players_raw = pd.DataFrame(data["elements"])
     keep = [
@@ -124,23 +157,36 @@ def ingest_fpl_live(con: duckdb.DuckDBPyConnection) -> tuple[int, int]:
         "now_cost", "minutes", "goals_scored", "assists", "clean_sheets",
         "expected_goals", "expected_assists", "expected_goal_involvements",
         "ict_index", "influence", "creativity", "threat", "form",
-        "total_points", "yellow_cards", "red_cards", "code", "status", "news"
+        "total_points", "points_per_game", "ep_next", "selected_by_percent",
+        "transfers_in_event", "transfers_out_event", "chance_of_playing_next_round",
+        "bonus", "bps", "yellow_cards", "red_cards", "code", "status", "news",
     ]
     players_df = players_raw[[c for c in keep if c in players_raw.columns]].copy()
     players_df["club_name"] = players_df["team"].map(team_map)
+    players_df["club_short"] = players_df["team"].map(short_map)
     players_df["position"] = players_df["element_type"].map(pos_map)
     players_df["player_name"] = players_df["first_name"] + " " + players_df["second_name"]
     players_df["price_m_gbp"] = (players_df["now_cost"] / 10.0).round(1)
-    for num_col in ["expected_goals", "expected_assists", "expected_goal_involvements", "ict_index", "influence", "creativity", "threat", "form"]:
+    num_cols = [
+        "expected_goals", "expected_assists", "expected_goal_involvements",
+        "ict_index", "influence", "creativity", "threat", "form",
+        "points_per_game", "ep_next", "selected_by_percent",
+    ]
+    for num_col in num_cols:
         if num_col in players_df.columns:
             players_df[num_col] = pd.to_numeric(players_df[num_col], errors="coerce").fillna(0.0)
+    if "chance_of_playing_next_round" in players_df.columns:
+        players_df["chance_of_playing_next_round"] = players_df["chance_of_playing_next_round"].fillna(100).astype(int)
+    for int_col in ["transfers_in_event", "transfers_out_event", "bonus", "bps"]:
+        if int_col in players_df.columns:
+            players_df[int_col] = pd.to_numeric(players_df[int_col], errors="coerce").fillna(0).astype(int)
     players_df["image_url"] = players_df["code"].apply(
         lambda c: f"https://resources.premierleague.com/premierleague/photos/players/110x140/p{c}.png" if pd.notna(c) else ""
     )
 
     con.execute("CREATE OR REPLACE TABLE fpl_teams AS SELECT * FROM teams_df")
     con.execute("CREATE OR REPLACE TABLE fpl_players AS SELECT * FROM players_df")
-    return len(teams_df), len(players_df)
+    return len(teams_df), len(players_df), len(fx_df)
 
 
 def ingest_championship_matches(con: duckdb.DuckDBPyConnection) -> int:
@@ -172,9 +218,9 @@ def main():
     n_matches = ingest_epl_matches(con)
     print(f"   Saved {n_matches} EPL matches to {DB_PATH}")
 
-    print("2. Ingesting Live 2026/27 EPL squads & xG/xA (FPL API)...")
-    n_teams, n_players = ingest_fpl_live(con)
-    print(f"   Saved {n_teams} clubs and {n_players} live 2026/27 EPL players")
+    print("2. Ingesting Live 2026/27 EPL squads, xG/xA & upcoming FDR fixtures (FPL API)...")
+    n_teams, n_players, n_fixtures = ingest_fpl_live(con)
+    print(f"   Saved {n_teams} clubs, {n_players} live players, and {n_fixtures} upcoming fixtures")
 
     print("3. Ingesting EFL Championship matches (E1 25/26-26/27)...")
     n_champ = ingest_championship_matches(con)

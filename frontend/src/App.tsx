@@ -30,7 +30,7 @@ export function App() {
             className={activeTab === "scouting" ? "nav-tab active" : "nav-tab"}
             onClick={() => setActiveTab("scouting")}
           >
-            🔭 3. Scouting Lab
+            🎯 3. Fantasy Picks & Scouting
           </button>
         </nav>
       </header>

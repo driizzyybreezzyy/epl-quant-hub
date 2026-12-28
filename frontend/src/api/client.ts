@@ -154,22 +154,52 @@ export interface ScoutingProfileResponse {
   recent_matches: RecentMatch[];
 }
 
+export interface UpcomingFixture {
+  gw: number;
+  opponent: string;
+  is_home: boolean;
+  fdr: number;
+  label: string;
+}
+
+export interface NextGameweekInfo {
+  id: number | null;
+  name: string;
+  deadline_time: string;
+}
+
 export interface LiveFplPlayer {
   player_id: number;
   player_name: string;
   web_name: string;
   club_name: string;
+  club_short: string;
   position: string;
   price_m_gbp: number;
   total_minutes: number;
   total_goals: number;
   total_assists: number;
+  clean_sheets: number;
   expected_goals: number;
   expected_assists: number;
   expected_goal_involvements: number;
   ict_index: number;
   form: number;
   total_points: number;
+  points_per_game: number;
+  ep_next: number;
+  selected_by_percent: number;
+  transfers_in_event: number;
+  transfers_out_event: number;
+  net_transfers_gw: number;
+  chance_of_playing_next_round: number;
+  pts_per_m: number;
+  xg_delta: number;
+  pick_score: number;
+  next_3_fdr: number;
+  next_fixtures: UpcomingFixture[];
+  scout_tags: string[];
+  fan_takeaway: string;
   goals_per_90: number;
   assists_per_90: number;
   xg_per_90: number;
@@ -187,17 +217,33 @@ export interface LiveSimilarPlayer {
   player_name: string;
   club_name: string;
   price_m_gbp: number;
+  price_diff_gbp: number;
+  is_budget_pick: boolean;
+  selected_by_percent: number;
+  pick_score: number;
   xg_per_90: number;
   xa_per_90: number;
   goals_per_90: number;
   assists_per_90: number;
   similarity_pct: number;
+  next_fixtures: UpcomingFixture[];
 }
 
 export interface LivePlayerProfileResponse {
+  next_gw: NextGameweekInfo;
   profile: LiveFplPlayer;
   percentiles: ScoutingPercentile[];
   similar_players: LiveSimilarPlayer[];
+}
+
+export interface FplPicksResponse {
+  next_gw: NextGameweekInfo;
+  captaincy_picks: LiveFplPlayer[];
+  top_gw_picks: LiveFplPlayer[];
+  differentials: LiveFplPlayer[];
+  budget_gems: LiveFplPlayer[];
+  buy_low_xg: LiveFplPlayer[];
+  hot_transfers: LiveFplPlayer[];
 }
 
 async function fetchJson<T>(path: string): Promise<T> {
@@ -231,9 +277,11 @@ export const api = {
   getMoneyballGems: (limit = 15) =>
     fetchJson<{ gems: ScoutingPlayer[] }>(`/api/v1/scouting/gems?limit=${limit}`),
   getLivePlayers: (position = "All") =>
-    fetchJson<{ count: number; players: LiveFplPlayer[] }>(
+    fetchJson<{ count: number; next_gw: NextGameweekInfo; players: LiveFplPlayer[] }>(
       `/api/v1/scouting/live/players?position=${encodeURIComponent(position)}`
     ),
+  getFplPicks: (position = "All") =>
+    fetchJson<FplPicksResponse>(`/api/v1/scouting/fpl/picks?position=${encodeURIComponent(position)}`),
   getLivePlayerProfile: (playerId: number) =>
     fetchJson<LivePlayerProfileResponse>(`/api/v1/scouting/live/player/${playerId}`),
 };
