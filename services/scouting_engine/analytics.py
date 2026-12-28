@@ -198,3 +198,103 @@ def get_player_recent_matches(db_path: str, player_id: int, limit: int = 15) -> 
     )
     df["match_rating"] = np.round(np.clip(rating, 3.0, 10.0), 1)
     return df.to_dict(orient="records")
+
+
+def load_live_fpl_scouting(db_path: str, min_minutes: int = 180) -> pd.DataFrame:
+    """
+    Load live 2026/27 EPL players from fpl_players with xG/90, xA/90, ICT/90,
+    and positional 0-100 percentiles.
+    """
+    con = duckdb.connect(db_path, read_only=True)
+    df = con.execute("""
+        SELECT
+            id AS player_id,
+            player_name,
+            web_name,
+            club_name,
+            position,
+            price_m_gbp,
+            minutes AS total_minutes,
+            goals_scored AS total_goals,
+            assists AS total_assists,
+            expected_goals,
+            expected_assists,
+            expected_goal_involvements,
+            ict_index,
+            influence,
+            creativity,
+            threat,
+            form,
+            total_points,
+            yellow_cards,
+            red_cards,
+            image_url,
+            status,
+            news
+        FROM fpl_players
+        WHERE minutes >= ?
+    """, [min_minutes]).df()
+    con.close()
+
+    if df.empty:
+        return df
+
+    m90 = df["total_minutes"] / 90.0
+    df["goals_per_90"] = (df["total_goals"] / m90).round(2)
+    df["assists_per_90"] = (df["total_assists"] / m90).round(2)
+    df["xg_per_90"] = (df["expected_goals"] / m90).round(2)
+    df["xa_per_90"] = (df["expected_assists"] / m90).round(2)
+    df["xgi_per_90"] = (df["expected_goal_involvements"] / m90).round(2)
+    df["threat_per_90"] = (df["threat"] / m90).round(1)
+    df["creativity_per_90"] = (df["creativity"] / m90).round(1)
+    df["ict_per_90"] = (df["ict_index"] / m90).round(1)
+
+    for col, out in [
+        ("xg_per_90", "pct_xg"),
+        ("xa_per_90", "pct_xa"),
+        ("xgi_per_90", "pct_xgi"),
+        ("goals_per_90", "pct_goals"),
+        ("creativity_per_90", "pct_creativity"),
+        ("threat_per_90", "pct_threat"),
+    ]:
+        df[out] = (df.groupby("position")[col].rank(pct=True) * 100).round(1)
+
+    return df.sort_values("total_points", ascending=False).reset_index(drop=True)
+
+
+def find_live_similar_players(df: pd.DataFrame, player_id: int, top_k: int = 5) -> list[dict]:
+    """Find top_k live 2026/27 EPL statistical twins using xG/xA/Threat/Creativity Cosine Similarity."""
+    target_rows = df[df["player_id"] == player_id]
+    if target_rows.empty:
+        return []
+    target = target_rows.iloc[0]
+    peers = df[(df["position"] == target["position"]) & (df["player_id"] != player_id)].copy()
+    if peers.empty:
+        return []
+
+    feat_cols = ["xg_per_90", "xa_per_90", "goals_per_90", "assists_per_90", "threat_per_90", "creativity_per_90"]
+    all_sub = pd.concat([target_rows[feat_cols], peers[feat_cols]], ignore_index=True).fillna(0.0)
+    means = all_sub.mean()
+    stds = all_sub.std().replace(0, 1.0)
+    normed = (all_sub - means) / stds
+
+    v_t = normed.iloc[0].to_numpy(dtype=float)
+    V_p = normed.iloc[1:].to_numpy(dtype=float)
+    denom = (np.linalg.norm(V_p, axis=1) * (np.linalg.norm(v_t) + 1e-9)) + 1e-9
+    sims = (V_p @ v_t) / denom
+    peers["similarity_pct"] = np.round(np.clip((sims + 1.0) / 2.0 * 100, 0, 99.9), 1)
+
+    top = peers.sort_values("similarity_pct", ascending=False).head(top_k)
+    return top[
+        [
+            "player_id",
+            "player_name",
+            "club_name",
+            "price_m_gbp",
+            "xg_per_90",
+            "xa_per_90",
+            "goals_per_90",
+            "assists_per_90",
+            "similarity_pct",
+        ]
+    ].to_dict(orient="records")

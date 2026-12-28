@@ -154,6 +154,52 @@ export interface ScoutingProfileResponse {
   recent_matches: RecentMatch[];
 }
 
+export interface LiveFplPlayer {
+  player_id: number;
+  player_name: string;
+  web_name: string;
+  club_name: string;
+  position: string;
+  price_m_gbp: number;
+  total_minutes: number;
+  total_goals: number;
+  total_assists: number;
+  expected_goals: number;
+  expected_assists: number;
+  expected_goal_involvements: number;
+  ict_index: number;
+  form: number;
+  total_points: number;
+  goals_per_90: number;
+  assists_per_90: number;
+  xg_per_90: number;
+  xa_per_90: number;
+  xgi_per_90: number;
+  threat_per_90: number;
+  creativity_per_90: number;
+  ict_per_90: number;
+  image_url: string;
+  news: string;
+}
+
+export interface LiveSimilarPlayer {
+  player_id: number;
+  player_name: string;
+  club_name: string;
+  price_m_gbp: number;
+  xg_per_90: number;
+  xa_per_90: number;
+  goals_per_90: number;
+  assists_per_90: number;
+  similarity_pct: number;
+}
+
+export interface LivePlayerProfileResponse {
+  profile: LiveFplPlayer;
+  percentiles: ScoutingPercentile[];
+  similar_players: LiveSimilarPlayer[];
+}
+
 async function fetchJson<T>(path: string): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`);
   if (!res.ok) {
@@ -184,4 +230,10 @@ export const api = {
     fetchJson<ScoutingProfileResponse>(`/api/v1/scouting/player/${playerId}`),
   getMoneyballGems: (limit = 15) =>
     fetchJson<{ gems: ScoutingPlayer[] }>(`/api/v1/scouting/gems?limit=${limit}`),
+  getLivePlayers: (position = "All") =>
+    fetchJson<{ count: number; players: LiveFplPlayer[] }>(
+      `/api/v1/scouting/live/players?position=${encodeURIComponent(position)}`
+    ),
+  getLivePlayerProfile: (playerId: number) =>
+    fetchJson<LivePlayerProfileResponse>(`/api/v1/scouting/live/player/${playerId}`),
 };
