@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Gem } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Gem, Search } from "lucide-react";
 import { api, EPLClub, SquadResponse, TransferRecord } from "../api/client";
 
 export function PlayerIntel() {
@@ -8,6 +8,8 @@ export function PlayerIntel() {
   const [squad, setSquad] = useState<SquadResponse | null>(null);
   const [transfers, setTransfers] = useState<TransferRecord[]>([]);
   const [subTab, setSubTab] = useState<"squad" | "transfers">("squad");
+  const [searchText, setSearchText] = useState<string>("");
+  const [posFilter, setPosFilter] = useState<string>("All");
   const [error, setError] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(true);
 
@@ -33,6 +35,26 @@ export function PlayerIntel() {
       })
       .catch((e) => setError(e.message));
   }, [selectedClub]);
+
+  const filteredSquad = useMemo(() => {
+    if (!squad) return [];
+    const q = searchText.trim().toLowerCase();
+    return squad.players.filter((p) => {
+      if (posFilter !== "All" && p.position !== posFilter) return false;
+      if (q && !p.player_name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [squad, searchText, posFilter]);
+
+  const filteredTransfers = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    return transfers.filter((t) => {
+      if (q && !t.player_name.toLowerCase().includes(q) && !t.from_club_name.toLowerCase().includes(q) && !t.to_club_name.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [transfers, searchText]);
 
   if (loading) return <div className="panel">Loading Premier League Transfermarkt data...</div>;
 
@@ -104,19 +126,41 @@ export function PlayerIntel() {
           </div>
 
           <div className="panel">
-            <div className="subtab-bar">
-              <button
-                className={subTab === "squad" ? "subtab active" : "subtab"}
-                onClick={() => setSubTab("squad")}
-              >
-                👥 Squad Players & Valuations ({squad.players.length})
-              </button>
-              <button
-                className={subTab === "transfers" ? "subtab active" : "subtab"}
-                onClick={() => setSubTab("transfers")}
-              >
-                🔄 Recent Club Transfers ({transfers.length})
-              </button>
+            <div className="subtab-bar" style={{ justifyContent: "space-between", flexWrap: "wrap", alignItems: "center" }}>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  className={subTab === "squad" ? "subtab active" : "subtab"}
+                  onClick={() => setSubTab("squad")}
+                >
+                  👥 Squad Players ({filteredSquad.length})
+                </button>
+                <button
+                  className={subTab === "transfers" ? "subtab active" : "subtab"}
+                  onClick={() => setSubTab("transfers")}
+                >
+                  🔄 Recent Transfers ({filteredTransfers.length})
+                </button>
+              </div>
+              <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                <div style={{ position: "relative" }}>
+                  <Search size={14} style={{ position: "absolute", left: 10, top: 11, color: "#94a3b8" }} />
+                  <input
+                    type="text"
+                    className="text-input"
+                    style={{ paddingLeft: 30, width: 210 }}
+                    placeholder="Filter player or club..."
+                    value={searchText}
+                    onChange={(e) => setSearchText(e.target.value)}
+                  />
+                </div>
+                {subTab === "squad" && (
+                  <select className="text-input" value={posFilter} onChange={(e) => setPosFilter(e.target.value)}>
+                    {["All", "Attack", "Midfield", "Defender", "Goalkeeper"].map((pos) => (
+                      <option key={pos} value={pos}>{pos}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
             </div>
 
             {subTab === "squad" ? (
@@ -134,7 +178,7 @@ export function PlayerIntel() {
                     </tr>
                   </thead>
                   <tbody>
-                    {squad.players.map((p) => (
+                    {filteredSquad.map((p) => (
                       <tr key={p.player_id}>
                         <td className="mono-bold">{p.player_name}</td>
                         <td>{p.position}</td>
@@ -162,7 +206,7 @@ export function PlayerIntel() {
                     </tr>
                   </thead>
                   <tbody>
-                    {transfers.map((t, idx) => (
+                    {filteredTransfers.map((t, idx) => (
                       <tr key={idx}>
                         <td>{t.transfer_date}</td>
                         <td className="mono-bold">{t.player_name}</td>

@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from services.scouting_engine.analytics import (
     find_similar_players,
+    get_player_recent_matches,
     get_player_valuation_history,
     load_epl_player_metrics,
 )
@@ -44,6 +45,7 @@ def get_player_scouting_profile(player_id: int):
     profile = match.iloc[0].fillna(0).to_dict()
     twins = find_similar_players(df, player_id, top_k=5)
     val_history = get_player_valuation_history(DB_PATH, player_id)
+    recent_matches = get_player_recent_matches(DB_PATH, player_id, limit=15)
 
     return {
         "profile": profile,
@@ -57,6 +59,7 @@ def get_player_scouting_profile(player_id: int):
         ],
         "similar_players": twins,
         "valuation_history": val_history,
+        "recent_matches": recent_matches,
     }
 
 

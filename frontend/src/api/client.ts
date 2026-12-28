@@ -90,6 +90,12 @@ export interface ScoutingPlayer {
   position: string;
   sub_position: string;
   nationality: string;
+  foot: string;
+  height_in_cm: number;
+  contract_expiration_date: string;
+  image_url: string;
+  international_caps: number;
+  international_goals: number;
   age: number;
   market_value_m_eur: number;
   peak_value_m_eur: number;
@@ -129,11 +135,23 @@ export interface SimilarPlayer {
   similarity_pct: number;
 }
 
+export interface RecentMatch {
+  date: string;
+  club_name: string;
+  minutes_played: number;
+  goals: number;
+  assists: number;
+  yellow_cards: number;
+  red_cards: number;
+  match_rating: number;
+}
+
 export interface ScoutingProfileResponse {
   profile: ScoutingPlayer;
   percentiles: ScoutingPercentile[];
   similar_players: SimilarPlayer[];
   valuation_history: { date: string; market_value_m_eur: number }[];
+  recent_matches: RecentMatch[];
 }
 
 async function fetchJson<T>(path: string): Promise<T> {

@@ -38,6 +38,12 @@ def load_epl_player_metrics(db_path: str, min_minutes: int = 270) -> pd.DataFram
             p.position,
             p.sub_position,
             p.country_of_citizenship AS nationality,
+            p.foot,
+            p.height_in_cm,
+            CAST(p.contract_expiration_date AS VARCHAR) AS contract_expiration_date,
+            p.image_url,
+            COALESCE(p.international_caps, 0) AS international_caps,
+            COALESCE(p.international_goals, 0) AS international_goals,
             DATE_DIFF('year', TRY_CAST(p.date_of_birth AS DATE), CURRENT_DATE) AS age,
             ROUND(COALESCE(p.market_value_in_eur, 0) / 1e6, 2) AS market_value_m_eur,
             ROUND(COALESCE(p.highest_market_value_in_eur, 0) / 1e6, 2) AS peak_value_m_eur,
@@ -155,4 +161,40 @@ def get_player_valuation_history(db_path: str, player_id: int) -> list[dict]:
         ORDER BY date ASC
     """, [player_id]).df()
     con.close()
+    return df.to_dict(orient="records")
+
+
+def get_player_recent_matches(db_path: str, player_id: int, limit: int = 15) -> list[dict]:
+    """Return recent EPL appearances with a computed match performance rating (0-10)."""
+    con = duckdb.connect(db_path, read_only=True)
+    df = con.execute("""
+        SELECT
+            CAST(a.date AS VARCHAR) AS date,
+            COALESCE(c.name, CAST(a.player_club_id AS VARCHAR)) AS club_name,
+            a.minutes_played,
+            a.goals,
+            a.assists,
+            a.yellow_cards,
+            a.red_cards
+        FROM tm_appearances a
+        LEFT JOIN tm_clubs c ON CAST(a.player_club_id AS VARCHAR) = CAST(c.club_id AS VARCHAR)
+        WHERE a.player_id = ?
+        ORDER BY a.date DESC
+        LIMIT ?
+    """, [player_id, limit]).df()
+    con.close()
+
+    if df.empty:
+        return []
+
+    # Heuristic 0-10 Match Rating based on minutes, goals, assists, and discipline
+    rating = (
+        6.0
+        + np.minimum(df["minutes_played"], 90) / 90.0 * 0.5
+        + df["goals"] * 1.1
+        + df["assists"] * 0.75
+        - df["yellow_cards"] * 0.35
+        - df["red_cards"] * 1.5
+    )
+    df["match_rating"] = np.round(np.clip(rating, 3.0, 10.0), 1)
     return df.to_dict(orient="records")
