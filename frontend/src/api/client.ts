@@ -246,6 +246,20 @@ export interface FplPicksResponse {
   hot_transfers: LiveFplPlayer[];
 }
 
+export interface CompareRadarPoint {
+  metric: string;
+  a_pct: number;
+  b_pct: number;
+  a_raw: number;
+  b_raw: number;
+}
+
+export interface CompareResponse {
+  player_a: LiveFplPlayer;
+  player_b: LiveFplPlayer;
+  radar: CompareRadarPoint[];
+}
+
 async function fetchJson<T>(path: string): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`);
   if (!res.ok) {
@@ -284,4 +298,6 @@ export const api = {
     fetchJson<FplPicksResponse>(`/api/v1/scouting/fpl/picks?position=${encodeURIComponent(position)}`),
   getLivePlayerProfile: (playerId: number) =>
     fetchJson<LivePlayerProfileResponse>(`/api/v1/scouting/live/player/${playerId}`),
+  compareLivePlayers: (playerA: number, playerB: number) =>
+    fetchJson<CompareResponse>(`/api/v1/scouting/live/compare?player_a=${playerA}&player_b=${playerB}`),
 };

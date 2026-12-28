@@ -148,3 +148,29 @@ def get_live_player_profile(player_id: int):
         ],
         "similar_players": twins,
     }
+
+
+@router.get("/live/compare")
+def compare_live_players(
+    player_a: int = Query(..., description="First FPL player_id"),
+    player_b: int = Query(..., description="Second FPL player_id"),
+):
+    """Compare two live 2026/27 EPL players with overlaid radar percentiles and stat deltas."""
+    df = _get_live_fpl_df()
+    row_a = df[df["player_id"] == player_a]
+    row_b = df[df["player_id"] == player_b]
+    if row_a.empty or row_b.empty:
+        raise HTTPException(status_code=404, detail="One or both players not found in live dataset.")
+
+    a = row_a.iloc[0].fillna(0).to_dict()
+    b = row_b.iloc[0].fillna(0).to_dict()
+
+    radar = [
+        {"metric": "xG / 90", "a_pct": a["pct_xg"], "b_pct": b["pct_xg"], "a_raw": a["xg_per_90"], "b_raw": b["xg_per_90"]},
+        {"metric": "xA / 90", "a_pct": a["pct_xa"], "b_pct": b["pct_xa"], "a_raw": a["xa_per_90"], "b_raw": b["xa_per_90"]},
+        {"metric": "xGI / 90", "a_pct": a["pct_xgi"], "b_pct": b["pct_xgi"], "a_raw": a["xgi_per_90"], "b_raw": b["xgi_per_90"]},
+        {"metric": "Goals / 90", "a_pct": a["pct_goals"], "b_pct": b["pct_goals"], "a_raw": a["goals_per_90"], "b_raw": b["goals_per_90"]},
+        {"metric": "Threat / 90", "a_pct": a["pct_threat"], "b_pct": b["pct_threat"], "a_raw": a["threat_per_90"], "b_raw": b["threat_per_90"]},
+        {"metric": "Creativity / 90", "a_pct": a["pct_creativity"], "b_pct": b["pct_creativity"], "a_raw": a["creativity_per_90"], "b_raw": b["creativity_per_90"]},
+    ]
+    return {"player_a": a, "player_b": b, "radar": radar}
