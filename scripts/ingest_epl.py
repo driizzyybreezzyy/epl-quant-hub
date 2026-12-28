@@ -86,6 +86,12 @@ def ingest_transfermarkt_epl(con: duckdb.DuckDBPyConnection) -> dict:
         WHERE CAST(t.from_club_id AS VARCHAR) IN (SELECT CAST(club_id AS VARCHAR) FROM tm_clubs)
            OR CAST(t.to_club_id AS VARCHAR) IN (SELECT CAST(club_id AS VARCHAR) FROM tm_clubs)
     """)
+    con.execute("""
+        CREATE OR REPLACE TABLE tm_appearances AS
+        SELECT a.*
+        FROM tm.appearances a
+        WHERE a.competition_id = 'GB1'
+    """)
 
     con.execute("DETACH tm")
     # Remove large full snapshot after extracting GB1-only tables
@@ -93,7 +99,7 @@ def ingest_transfermarkt_epl(con: duckdb.DuckDBPyConnection) -> dict:
         os.remove(tm_tmp)
 
     counts = {}
-    for tbl in ["tm_clubs", "tm_players", "tm_player_valuations", "tm_transfers"]:
+    for tbl in ["tm_clubs", "tm_players", "tm_player_valuations", "tm_transfers", "tm_appearances"]:
         counts[tbl] = con.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0]
     return counts
 

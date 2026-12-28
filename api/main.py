@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from api.routers.matches import router as matches_router
 from api.routers.players import router as players_router
+from api.routers.scouting import router as scouting_router
 
 app = FastAPI(
     title="EPL Quant Hub API",
@@ -22,6 +23,7 @@ app.add_middleware(
 
 app.include_router(matches_router)
 app.include_router(players_router)
+app.include_router(scouting_router)
 
 
 @app.get("/health")

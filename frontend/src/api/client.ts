@@ -83,6 +83,59 @@ export interface TransferRecord {
   market_value_m_eur: number | string;
 }
 
+export interface ScoutingPlayer {
+  player_id: number;
+  player_name: string;
+  club_name: string;
+  position: string;
+  sub_position: string;
+  nationality: string;
+  age: number;
+  market_value_m_eur: number;
+  peak_value_m_eur: number;
+  predicted_value_m_eur: number;
+  valuation_gap_m_eur: number;
+  appearances: number;
+  total_minutes: number;
+  total_goals: number;
+  total_assists: number;
+  goals_per_90: number;
+  assists_per_90: number;
+  ga_per_90: number;
+  mins_per_app: number;
+  cards_per_90: number;
+  pct_goals: number;
+  pct_assists: number;
+  pct_ga: number;
+  pct_minutes: number;
+  pct_discipline: number;
+  pct_value: number;
+}
+
+export interface ScoutingPercentile {
+  metric: string;
+  value: number;
+  raw: number;
+}
+
+export interface SimilarPlayer {
+  player_id: number;
+  player_name: string;
+  club_name: string;
+  age: number;
+  goals_per_90: number;
+  assists_per_90: number;
+  market_value_m_eur: number;
+  similarity_pct: number;
+}
+
+export interface ScoutingProfileResponse {
+  profile: ScoutingPlayer;
+  percentiles: ScoutingPercentile[];
+  similar_players: SimilarPlayer[];
+  valuation_history: { date: string; market_value_m_eur: number }[];
+}
+
 async function fetchJson<T>(path: string): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`);
   if (!res.ok) {
@@ -105,4 +158,12 @@ export const api = {
     fetchJson<{ club_name: string; transfers: TransferRecord[] }>(
       `/api/v1/players/transfers?club_name=${encodeURIComponent(clubName)}`
     ),
+  getScoutingPlayers: (position = "All") =>
+    fetchJson<{ count: number; players: ScoutingPlayer[] }>(
+      `/api/v1/scouting/players?position=${encodeURIComponent(position)}`
+    ),
+  getScoutingProfile: (playerId: number) =>
+    fetchJson<ScoutingProfileResponse>(`/api/v1/scouting/player/${playerId}`),
+  getMoneyballGems: (limit = 15) =>
+    fetchJson<{ gems: ScoutingPlayer[] }>(`/api/v1/scouting/gems?limit=${limit}`),
 };

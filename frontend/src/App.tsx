@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { MatchFaceOff } from "./components/MatchFaceOff";
 import { PlayerIntel } from "./components/PlayerIntel";
+import { ScoutingLab } from "./components/ScoutingLab";
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<"match" | "player">("match");
+  const [activeTab, setActiveTab] = useState<"match" | "player" | "scouting">("match");
 
   return (
     <div className="app-shell">
@@ -17,18 +18,28 @@ export function App() {
             className={activeTab === "match" ? "nav-tab active" : "nav-tab"}
             onClick={() => setActiveTab("match")}
           >
-            ⚔️ 1. Match Face-Off (Bayesian)
+            ⚔️ 1. Match Face-Off
           </button>
           <button
             className={activeTab === "player" ? "nav-tab active" : "nav-tab"}
             onClick={() => setActiveTab("player")}
           >
-            💎 2. Transfermarkt Squad & Player Intel
+            💎 2. Squad & Transfers
+          </button>
+          <button
+            className={activeTab === "scouting" ? "nav-tab active" : "nav-tab"}
+            onClick={() => setActiveTab("scouting")}
+          >
+            🔭 3. Scouting Lab
           </button>
         </nav>
       </header>
 
-      <main>{activeTab === "match" ? <MatchFaceOff /> : <PlayerIntel />}</main>
+      <main>
+        {activeTab === "match" && <MatchFaceOff />}
+        {activeTab === "player" && <PlayerIntel />}
+        {activeTab === "scouting" && <ScoutingLab />}
+      </main>
     </div>
   );
 }

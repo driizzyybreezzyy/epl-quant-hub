@@ -1,1 +1,1 @@
-{"root":["./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/api/client.ts","./src/components/matchfaceoff.tsx","./src/components/playerintel.tsx"],"version":"5.7.3"}
+{"root":["./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/api/client.ts","./src/components/matchfaceoff.tsx","./src/components/playerintel.tsx","./src/components/scoutinglab.tsx"],"version":"5.7.3"}
